@@ -9,7 +9,7 @@ description: |
 license: MIT
 metadata:
   author: DeepL
-  version: "1.0"
+  version: "1.2"
 ---
 
 # Getting started with DeepL
@@ -78,14 +78,14 @@ asks for their text or file, or, for the example, with the option tool and a few
 
 ### 2. Translate it
 
-Before the first DeepL call, check silently what the account can do. Load the DeepL tools if they are
-deferred, then pick the path from the tools you see. No tool reports the plan, and the user is not asked.
+Before the first translation, check silently what the account can do. Load the DeepL tools if they are
+deferred, then call `list-glossaries`. Every plan lists the same tools, so pick the path from the result of
+this call, not from the tools you see. No tool reports the plan, and the user is not asked.
 
-| What you see | Path |
+| Result of `list-glossaries` | Path |
 | --- | --- |
-| `list-glossaries` and `create-glossary` are listed | **Pro path.** Call `list-glossaries`. |
-| `list-glossaries` is listed, `create-glossary` is not | **Pro path without saving.** Skip step 3a. |
-| No glossary tools | **Free path.** |
+| A list of glossaries, even an empty one | **Pro path.** |
+| The tool says that the feature needs DeepL Pro | **Free path.** Do not call a glossary tool again. |
 
 - **Every language the user asked for, in one call.** Both `translate-text` and `upload-document` take
   several target languages at once, so never translate one language and offer the others later.
@@ -95,7 +95,8 @@ deferred, then pick the path from the tools you see. No tool reports the plan, a
   longer text, translate the first part and say so.
 - **Free path:** send only the text or file and the target languages. The Free plan rejects
   `formality`, `context`, `customInstructions`, `glossaryId` and `styleId`.
-- **File:** call `upload-document` and follow its result. Send the file to the upload URL yourself. If
+- **File:** if the host's instructions describe how DeepL reads an attached file, follow them.
+  Otherwise call `upload-document` and follow its result. Send the file to the upload URL yourself. If
   you cannot, call `upload-document-show-fallback-widget` when the result says so, and tell the user to
   pick the file in the widget. Then call `get-document-status` until the file is done and
   `download-document` to give the user the link. Do not stop after the upload: the result is the
@@ -104,15 +105,31 @@ deferred, then pick the path from the tools you see. No tool reports the plan, a
 Show the result as it is. Add one sentence on what DeepL did, for example that it kept the layout of
 the file.
 
-### 3a. Pro path: save the user's terms
+### 3a. Pro path
 
-Always offer this step after the first translation on the Pro path. Glossaries shared with the user's
+#### 3a-1. Pro path: example documents (optional)
+
+After the first translation, if the target language supports example documents (currently English,
+French, German, Italian and Spanish), offer, in the same message as the translation: "If you have a
+text already written in your target language, such as published marketing copy, a manual or an earlier
+translation, I can add it as an example document. When you ask for it, DeepL then follows its wording
+and style." Use the numbered options "Add a file" and "Not now".
+
+- Upload only when the user provides a file: follow "Adding one" in the translation-rules skill.
+- Do not upload a file the user shared for translation as an example document unless they ask.
+
+Then continue with 3a-2.
+
+#### 3a-2. Pro path: save the user's terms
+
+Always offer this step on the Pro path, after 3a-1 or right after the first translation when 3a-1 does not
+apply. Glossaries shared with the user's
 team do not count as the user's own, so they are no reason to skip it.
 
-- **After the example:** the terms are not the user's, so do not save them. In the same message as
-  the translation, ask whether DeepL should learn the user's own product names and terms, with the
-  numbered options "Paste my text" and "Not now". If
-  the user pastes a text, translate it as in step 2, then continue below.
+- **After the example:** the terms are not the user's, so do not save them. In the reply that
+  follows the user's answer to 3a-1 (or with the translation when 3a-1 does not apply), ask whether
+  DeepL should learn the user's own product names and terms, with the numbered options "Paste my
+  text" and "Not now". If the user pastes a text, translate it as in step 2, then continue below.
 - **After the user's own text or file:**
   1. Pick up to 10 terms from the source text that must be translated the same way every time: product
      and brand names, names of features or plans, and recurring terms of the user's field. For a file,
@@ -120,9 +137,10 @@ team do not count as the user's own, so they are no reason to skip it.
      such as Russian, German or Polish, use the nominative singular ("Тихая Гавань", not "Тихой Гавани").
      Use the target term from DeepL's translation. A brand or product name keeps its source spelling.
      Put first the terms that DeepL translated, because those are where the user's own wording matters.
-  2. Show them as a short table with one translation column per target language. In one sentence, say
-     that DeepL can save them as a glossary, a list of terms it applies to every text and file the user
-     translates. Then ask, in the same message as the translation and the table, with the numbered
+  2. Show them as a short table with one translation column per target language, in the reply that
+     follows the user's answer to 3a-1 (or with the translation when 3a-1 does not apply). In one
+     sentence, say that DeepL can save them as a glossary, a list of terms it applies to every text and
+     file the user translates. Then ask, in the same message as the table, with the numbered
      options "Save these terms", "Change some first" and "Not now".
   3. If the user already has a glossary of their own for this topic, add the terms to it with
      `update-glossary-entries` instead of creating a second one. Otherwise call `create-glossary` with a
@@ -135,7 +153,8 @@ team do not count as the user's own, so they are no reason to skip it.
      plainly: DeepL already used these terms, and the glossary keeps them that way in future
      translations.
 
-If a glossary call fails because of permissions or plan limits, say so in one sentence and go to step 4.
+If a glossary call fails because of permissions or plan limits, for example because `create-glossary`
+says that the account may not create glossaries, say so in one sentence and go to step 4.
 
 ### 3b. Free path: show one more thing
 
@@ -155,10 +174,12 @@ shorter text.
 
 In two sentences:
 
-- what DeepL did: the translation, the file, and the glossary name with its number of terms if one
-  was saved;
+- what DeepL did: the translation, the file, the example document's name if one was added, and the
+  glossary name with its number of terms if one was saved;
 - how to ask next time, as one example request that names DeepL and fits what the user shared, such as
-  "Translate this into German with DeepL and my Northwind terms".
+  "Translate this into German with DeepL and my Northwind terms". When an example document was added,
+  the example request names it, such as "Translate this into German with DeepL and my Brand voice
+  example document".
 
 Then, in the same message, ask one question about the next step with numbered options the user has not
 done yet:
@@ -168,6 +189,10 @@ done yet:
 | Saved a glossary | Add another language to it · Translate a file with it · That's all |
 | Translated a text, no glossary | Translate a file with its layout kept · That's all |
 | Translated a file, no glossary | Translate a text · That's all |
+
+On the Pro path, also offer "Learn from my files" before "That's all". If the user picks it, follow the
+`setup-customizations` skill: DeepL learns the user's terms and style from files they already have, such
+as earlier translations or a style guide.
 
 If the user picks a step, go back to that step of the workflow. Offer this question once. After
 "That's all", stop. Do not list every DeepL feature.
